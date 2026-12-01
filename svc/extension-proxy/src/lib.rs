@@ -1,4 +1,3 @@
-mod components;
 mod google_cup;
 mod mixins;
 mod passthrough;
@@ -20,7 +19,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tower_service::Service;
-use upstream::Service as UpstreamService;
 
 pub use passthrough::BoxError;
 
@@ -51,7 +49,6 @@ impl Config {
 
 pub struct Proxy {
     webstore: Endpoint,
-    components: Endpoint,
     http: reqwest::Client,
     signer: Option<Arc<signed::UrlSigner>>,
     snippet_url: String,
@@ -77,26 +74,17 @@ impl Proxy {
             eprintln!("HMAC_SECRET (32+ bytes) or PROXY_BASE_URL unset: downloads aren't proxied");
         }
 
-        let upstream = |service| -> Result<_, BoxError> {
-            let cup = match &config.upstream_cup {
-                Some((key, spki)) => Some(cup2::Client::new(*key, spki)?),
-                None => None,
-            };
-            let upstream = upstream::Upstream::new(
-                http.clone(),
-                config.upstream_url.clone(),
-                service,
-                cup,
-                versions.clone(),
-            );
-            Ok(source::UpstreamSource::new(upstream, signer.clone()))
+        let cup = match &config.upstream_cup {
+            Some((key, spki)) => Some(cup2::Client::new(*key, spki)?),
+            None => None,
         };
+        let upstream =
+            upstream::Upstream::new(http.clone(), config.upstream_url, cup, versions.clone());
 
         Ok(Proxy {
             webstore: Endpoint::builder()
-                .fallback(upstream(UpstreamService::WebStore)?)
+                .fallback(source::UpstreamSource::new(upstream, signer.clone()))
                 .build(),
-            components: components::endpoint(upstream(UpstreamService::Components)?),
             http,
             signer,
             snippet_url: config.snippet_url,
@@ -123,7 +111,6 @@ impl Proxy {
     pub async fn handle(&self, request: http::Request<Incoming>) -> http::Response<Body> {
         match request.uri().path() {
             "/" => Self::update(&self.webstore, request).await,
-            "/com" => Self::update(&self.components, request).await,
             "/proxy" => {
                 let (parts, _) = request.into_parts();
                 let user_agent = self.user_agent().await;

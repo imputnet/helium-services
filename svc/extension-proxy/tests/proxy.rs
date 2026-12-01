@@ -12,7 +12,6 @@ use tokio::net::TcpListener;
 
 const UBOL: &str = "ddkjiahejlhfcafbddmgiahcphecmpfh";
 const OTHER: &str = "cjpalhdlnbpafiamejdnhcphjbkeiagm";
-const CRLSET: &str = "hfnkpimlhhgieaddgfemjhofmfblmnib";
 const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
 const CRX: &[u8] = b"Cr24 pretend this is a crx";
 
@@ -37,7 +36,7 @@ impl Google {
             .iter()
             .map(|app| {
                 let mut answer = AppResponse::new(app.appid.clone(), AppStatus::Ok);
-                let outcome = if app.appid.as_str() == UBOL || app.appid.as_str() == CRLSET {
+                let outcome = if app.appid.as_str() == UBOL {
                     Outcome::Update {
                         nextversion: "2.0".parse().unwrap(),
                         pipelines: vec![Pipeline {
@@ -336,25 +335,6 @@ async fn rejects_answers_with_a_bad_cup_proof() {
         response.apps[0].updatecheck.as_ref().unwrap().outcome,
         Outcome::Error(UpdateCheckError::Internal)
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn components_only_answer_the_crlset() {
-    let s = setup(false).await;
-    let http = reqwest::Client::new();
-    let response = post(
-        &http,
-        format!("http://{}/com", s.proxy),
-        check_body(&[(CRLSET, "1"), (UBOL, "1.0")]),
-    )
-    .await;
-    assert!(matches!(
-        response.apps[0].updatecheck.as_ref().unwrap().outcome,
-        Outcome::Update { .. }
-    ));
-    assert_eq!(response.apps[1].status, AppStatus::UnknownApplication);
-    let seen = s.google.seen.lock().unwrap();
-    assert_eq!(seen.checks[0].0["x-goog-update-interactivity"], "fg");
 }
 
 #[tokio::test(flavor = "multi_thread")]
