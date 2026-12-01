@@ -6,16 +6,9 @@ use rand::Rng;
 use rand::seq::IndexedRandom;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Service {
-    WebStore,
-    Components,
-}
-
 pub struct Upstream {
     http: reqwest::Client,
     url: String,
-    service: Service,
     cup: Option<cup2::Client>,
     versions: Arc<ChromeVersions>,
 }
@@ -39,14 +32,12 @@ impl Upstream {
     pub fn new(
         http: reqwest::Client,
         url: String,
-        service: Service,
         cup: Option<cup2::Client>,
         versions: Arc<ChromeVersions>,
     ) -> Self {
         Upstream {
             http,
             url,
-            service,
             cup,
             versions,
         }
@@ -116,10 +107,6 @@ impl Upstream {
             None => self.url.clone(),
         };
         let appids: Vec<&str> = apps.iter().map(|a| a.appid.as_str()).collect();
-        let interactivity = match self.service {
-            Service::WebStore => "bg",
-            Service::Components => "fg",
-        };
         let response = self
             .http
             .post(url)
@@ -130,7 +117,7 @@ impl Upstream {
             .header("sec-fetch-mode", "no-cors")
             .header("sec-fetch-site", "none")
             .header("x-goog-update-appid", appids.join(","))
-            .header("x-goog-update-interactivity", interactivity)
+            .header("x-goog-update-interactivity", "bg")
             .header("x-goog-update-updater", format!("chrome-{chrome}"))
             .body(body)
             .send()
