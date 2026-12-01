@@ -226,25 +226,33 @@ async fn upstream_service(
     }
 }
 
-/// Takes a second per patch once `<puffin>.slow` exists.
-fn fake_puffin(dir: &Path) -> PathBuf {
+/// Its patches are just the path of the crx they make.
+const FAKE_PUFFIN: &str = r#"#!/bin/sh
+case "$1" in
+  -puffdiff) printf %s "$3" > "$4" ;;
+  -puffpatch) cp "$(cat "$4")" "$3" ;;
+esac
+"#;
+
+/// `FAKE_PUFFIN`, taking a second per patch.
+const SLOW_PUFFIN: &str = r#"#!/bin/sh
+case "$1" in
+  -puffdiff) sleep 1; printf %s "$3" > "$4" ;;
+  -puffpatch) cp "$(cat "$4")" "$3" ;;
+esac
+"#;
+
+/// Counts its runs in `<puffin>.runs`.
+const FAILING_PUFFIN: &str = r#"#!/bin/sh
+echo run >> "$0.runs"
+exit 1
+"#;
+
+fn write_puffin(dir: &Path, script: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
     let path = dir.join("puffin");
-    std::fs::write(
-        &path,
-        "#!/bin/sh\ncase \"$1\" in\n  -puffdiff) [ -e \"$0.slow\" ] && sleep 1; printf %s \"$3\" > \"$4\" ;;\n  -puffpatch) cp \"$(cat \"$4\")\" \"$3\" ;;\nesac\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
-}
-
-fn failing_puffin(dir: &Path) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-
-    let path = dir.join("puffin");
-    std::fs::write(&path, "#!/bin/sh\necho run >> \"$0.runs\"\nexit 1\n").unwrap();
+    std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     path
 }
@@ -337,7 +345,7 @@ fn published() -> Arc<Upstream> {
 
 async fn fresh(data: &Path) -> Setup {
     let key = crx3::aws_lc::EcdsaSigner::generate().unwrap();
-    setup(data, published(), key, fake_puffin(data)).await
+    setup(data, published(), key, write_puffin(data, FAKE_PUFFIN)).await
 }
 
 impl Setup {
@@ -551,7 +559,7 @@ async fn keeps_builds_across_restarts() {
         data.path(),
         published(),
         first.key,
-        fake_puffin(data.path()),
+        write_puffin(data.path(), FAKE_PUFFIN),
     )
     .await;
     let again = full(&second.check(&de_en, "0.0.0.0", None).await).0;
@@ -567,7 +575,13 @@ async fn answers_from_saved_builds_while_upstream_is_down() {
     let url = full(&first.check(&crlset, "1", None).await).0;
 
     let down = Arc::new(Upstream::default());
-    let second = setup(data.path(), down, first.key, fake_puffin(data.path())).await;
+    let second = setup(
+        data.path(),
+        down,
+        first.key,
+        write_puffin(data.path(), FAKE_PUFFIN),
+    )
+    .await;
     let again = full(&second.check(&crlset, "1", None).await).0;
     assert_eq!(again.rsplit('/').next(), url.rsplit('/').next());
 }
@@ -602,7 +616,7 @@ async fn waits_out_a_failed_build_before_trying_again() {
 async fn gives_up_on_a_patch_that_fails() {
     let data = tempfile::tempdir().unwrap();
     let key = crx3::aws_lc::EcdsaSigner::generate().unwrap();
-    let puffin = failing_puffin(data.path());
+    let puffin = write_puffin(data.path(), FAILING_PUFFIN);
     let s = setup(data.path(), published(), key, puffin.clone()).await;
 
     let old = s
@@ -685,9 +699,7 @@ async fn patches_from_every_release_of_the_last_week() {
 #[tokio::test(flavor = "multi_thread")]
 async fn answers_once_its_own_patch_is_made() {
     let data = tempfile::tempdir().unwrap();
-    let key = crx3::aws_lc::EcdsaSigner::generate().unwrap();
-    let puffin = fake_puffin(data.path());
-    let s = setup(data.path(), published(), key, puffin.clone()).await;
+    let s = fresh(data.path()).await;
     let crlset = s.appid("crlset");
     let mut last = s.download(&s.check(&crlset, "1", None).await).await;
 
@@ -699,7 +711,7 @@ async fn answers_once_its_own_patch_is_made() {
     }
 
     // five patches to make, a second each: the newest source goes first
-    std::fs::write(puffin.with_extension("slow"), "").unwrap();
+    write_puffin(data.path(), SLOW_PUFFIN);
     s.upstream.publish_crlset(105);
     s.components.refresh().await;
     let started = Instant::now();

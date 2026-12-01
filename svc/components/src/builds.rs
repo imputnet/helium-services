@@ -23,20 +23,20 @@ use tokio::time::Instant;
 
 const MAX_DOWNLOAD: u64 = 256 << 20;
 const MAX_FILE: u64 = 512 << 20;
-const PARALLEL_WORK: usize = 2;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
-/// Only stops a stuck puffin.
+
+const PARALLEL_WORK: usize = 2;
 const DIFF_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+const BUILD_RETRY: Duration = Duration::from_secs(600);
+const WAIT: Duration = Duration::from_secs(15);
+
+const STORE_RATIO: f64 = 0.8;
+const MAX_PATCH_RATIO: f64 = 0.8;
+
 const KEEP: usize = 4;
 const KEEP_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const MAX_KEEP: usize = 32;
-/// Releases whose patches are kept: the newest, which is offered, and the one
-/// before it, so a patch offered just before a build can still be fetched.
-const PATCHED: usize = 2;
-const MAX_PATCH_RATIO: f64 = 0.8;
-const STORE_RATIO: f64 = 0.8;
-const WAIT: Duration = Duration::from_secs(15);
-const BUILD_RETRY: Duration = Duration::from_secs(600);
+const KEEP_PATCHES_TO: usize = 2;
 
 pub struct BuildConfig {
     pub dir: PathBuf,
@@ -428,7 +428,7 @@ impl Builds {
         );
         retain(&mut state.releases, now());
 
-        for older in state.releases.iter_mut().skip(PATCHED) {
+        for older in state.releases.iter_mut().skip(KEEP_PATCHES_TO) {
             older.patches.clear();
             older.unpatchable.clear();
         }
@@ -704,8 +704,7 @@ impl Builds {
     }
 }
 
-/// Removes crxs that `state` no longer lists, and patches to releases older
-/// than the `PATCHED` newest.
+/// Removes crxs and patches that `state` no longer lists.
 async fn prune(dir: &Path, state: &State) {
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return;
@@ -720,7 +719,7 @@ async fn prune(dir: &Path, state: &State) {
                     || state
                         .releases
                         .iter()
-                        .take(PATCHED)
+                        .take(KEEP_PATCHES_TO)
                         .any(|b| b.sha256 == name)
             }
         };
