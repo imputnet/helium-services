@@ -76,6 +76,12 @@ http {
         server ext_proxy_backup:8000 backup;
     }
 
+    upstream components.helium.computer {
+        zone components 1m;
+        resolver 127.0.0.11;
+        server components.helium.computer:443 resolve;
+    }
+
     # services
     server {
         listen [::]:443 ssl;
@@ -130,8 +136,17 @@ http {
             proxy_pass http://exts/;
         }
 
-        location /com {
-            proxy_pass http://exts/com;
+        location = /com {
+            proxy_pass https://components.helium.computer/;
+            proxy_set_header Accept-Encoding "";
+            sub_filter_types application/json;
+            sub_filter_once off;
+            sub_filter "https://components.helium.computer/files/" "https://$host/com/files/";
+        }
+
+        location /com/files/ {
+            proxy_pass https://components.helium.computer/files/;
+            proxy_buffering off;
         }
 
         location /ubo/ {
