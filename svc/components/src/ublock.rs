@@ -5,7 +5,7 @@ use crate::BoxError;
 use crate::keys::Keys;
 use crate::provider::{Provider, Spec, SpecFile, get, sha256_hex};
 use crx3::KeyHash;
-use omaha_protocol::AppId;
+use omaha_protocol::{AppId, Version};
 use omaha_server::BoxFuture;
 use serde::Deserialize;
 use std::time::Duration;
@@ -34,6 +34,13 @@ struct Asset {
     digest: Option<String>,
 }
 
+fn tag_version(tag: &str) -> Result<Version, BoxError> {
+    let version = tag.split_once('-').map_or(tag, |(version, _)| version);
+    version
+        .parse()
+        .map_err(|_| format!("tag {tag:?} isn't a version").into())
+}
+
 async fn latest(http: &reqwest::Client, url: &str, key: KeyHash) -> Result<Spec, BoxError> {
     let release: Release = serde_json::from_slice(&get(http, url, MAX_METADATA).await?)?;
     let name = format!("uBlock0_{}.chromium.crx", release.tag_name);
@@ -52,7 +59,7 @@ async fn latest(http: &reqwest::Client, url: &str, key: KeyHash) -> Result<Spec,
     Ok(Spec {
         appid: AppId::new(key.id()).ok_or("invalid ublock key")?,
         label: "ublock".into(),
-        version: release.tag_name.parse()?,
+        version: tag_version(&release.tag_name)?,
         manifest: None,
         files: vec![SpecFile {
             name,
@@ -97,5 +104,18 @@ impl Provider for UBlock {
         _keys: &'a Keys,
     ) -> BoxFuture<'a, Result<Vec<Spec>, BoxError>> {
         Box::pin(async move { Ok(vec![latest(http, &self.url, self.key).await?]) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drops_the_rev_from_tags() {
+        assert_eq!(tag_version("1.77.4").ok(), "1.77.4".parse().ok());
+        assert_eq!(tag_version("1.77.4-4").ok(), "1.77.4".parse().ok());
+        assert!(tag_version("v1.77.4").is_err());
+        assert!(tag_version("-4").is_err());
     }
 }
