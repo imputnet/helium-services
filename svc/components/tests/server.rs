@@ -112,12 +112,13 @@ impl Upstream {
         crl_set
     }
 
-    fn publish_ublock(&self, version: &str, key: &crx3::aws_lc::EcdsaSigner) -> Vec<u8> {
+    fn publish_ublock(&self, tag: &str, key: &crx3::aws_lc::EcdsaSigner) -> Vec<u8> {
+        let version = tag.split_once('-').map_or(tag, |(version, _)| version);
         let crx = crx(version, key);
-        let name = format!("uBlock0_{version}.chromium.crx");
+        let name = format!("uBlock0_{tag}.chromium.crx");
         let path = format!("/ublock/download/{name}");
         let release = serde_json::json!({
-            "tag_name": version,
+            "tag_name": tag,
             "assets": [{
                 "name": name,
                 "browser_download_url": format!("{}{path}", self.base.lock().unwrap()),
@@ -773,10 +774,12 @@ async fn serves_ublock_releases_as_published_if_signed_by_its_key() {
     let refused = s.check(&appid, "1.76.4", None).await;
     assert_eq!(outcome(&refused), &Outcome::NoUpdate);
 
-    let newer = s.upstream.publish_ublock("1.77.0", &ublock_key());
+    let newer = s.upstream.publish_ublock("1.77.0-4", &ublock_key());
     s.components.refresh().await;
     let second = s.check(&appid, "1.76.4", None).await;
     assert_eq!(s.download(&second).await, newer);
+    let current = s.check(&appid, "1.77.0", None).await;
+    assert_eq!(outcome(&current), &Outcome::NoUpdate);
 }
 
 #[tokio::test(flavor = "multi_thread")]
