@@ -15,6 +15,9 @@ key, derived from `COMPONENT_KEY` by the component's name.
   uBlock's own key (so not derived from `COMPONENT_KEY`), and with the
   release's version in its manifest.
 - **pki metadata** and **ssl error assistant**: proxied from google
+- **widevine**: only for checks with the installer attribute
+  `_consent: "1"`, answered with google's own urls, since the cdm's codec
+  licenses only cover downloads from google
 
 browsers that have a release from the last week cached get a [puffin][]
 patch to the newest one. responses are signed with cup.

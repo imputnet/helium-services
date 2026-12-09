@@ -6,9 +6,9 @@ rust-version = "1.95"
 publish = false
 
 [dependencies]
-omaha-protocol = "0.3"
+omaha-protocol = "0.4"
 omaha-diff = "0.1.2"
-omaha-server = { version = "0.1.7", features = ["metrics", "serve"] }
+omaha-server = { version = "0.1.8", features = ["metrics", "serve"] }
 crx3 = "2.0.1"
 aws-lc-rs = "1"
 cup2 = "1.0.1"

@@ -8,11 +8,14 @@ use components::crlset::CrlSet;
 use components::google::Google;
 use components::keys::Keys;
 use components::ublock::UBlock;
+use components::widevine::Widevine;
 use components::{Components, Config, Provider, serve};
 use crx3::Signer as _;
-use http_body_util::Full;
+use http_body_util::{BodyExt, Full};
 use hyper::service::service_fn;
-use omaha_protocol::{AppStatus, Outcome, Pipeline, Response, Sha256, UpdateCheckError, v4};
+use omaha_protocol::{
+    AppStatus, Limits, Outcome, Pipeline, Response, Sha256, UpdateCheckError, v4,
+};
 use sha2::Digest;
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -29,11 +32,19 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+const WIDEVINE: &str = "oimompecagnajdejgnnjijobebaeigek";
+
 #[derive(Default)]
 struct Upstream {
     base: Mutex<String>,
     files: Mutex<HashMap<String, Vec<u8>>>,
     fetched: Mutex<Vec<String>>,
+}
+
+struct Cdm {
+    sha256: Sha256,
+    size: u64,
+    https: Vec<String>,
 }
 
 impl Upstream {
@@ -170,6 +181,48 @@ impl Upstream {
         self.put("/google/update", format!(")]}}'\n{response}").into_bytes());
         self.put("/google/version", b"158.0.8127.36\n".to_vec());
     }
+
+    fn publish_widevine(&self, os: &str, arch: &str, version: &str) -> Cdm {
+        let cdm = format!("widevine {version} for {os}-{arch}").into_bytes();
+        let sha256 = hex(&sha2::Sha256::digest(&cdm));
+        let path = format!("release2/chrome_component/{WIDEVINE}_{version}_{os}_{arch}.crx3");
+        let urls = [
+            format!("http://edgedl.example/edgedl/{path}"),
+            format!("https://edgedl.example/edgedl/{path}"),
+            format!("http://dl.example/{path}"),
+            format!("https://dl.example/{path}"),
+        ];
+        let app = serde_json::json!({
+            "appid": WIDEVINE,
+            "status": "ok",
+            "updatecheck": {"status": "ok", "nextversion": version, "pipelines": [{
+                "pipeline_id": format!("1:full:{sha256}:any"),
+                "operations": [
+                    {"type": "download", "out": {"sha256": sha256}, "size": cdm.len(),
+                     "urls": urls.iter().map(|url| serde_json::json!({"url": url})).collect::<Vec<_>>()},
+                    {"type": "crx3", "in": {"sha256": sha256}},
+                ],
+            }]},
+        });
+        let response = serde_json::json!({"response": {"protocol": "4.0", "apps": [app]}});
+        self.put(
+            &format!("/widevine/{os}-{arch}"),
+            format!(")]}}'\n{response}").into_bytes(),
+        );
+        self.put("/google/version", b"158.0.8127.36\n".to_vec());
+        Cdm {
+            sha256: sha256.parse().unwrap(),
+            size: cdm.len() as u64,
+            https: vec![urls[1].clone(), urls[3].clone()],
+        }
+    }
+
+    fn withdraw_widevine(&self, os: &str, arch: &str) {
+        self.files
+            .lock()
+            .unwrap()
+            .remove(&format!("/widevine/{os}-{arch}"));
+    }
 }
 
 fn crx(version: &str, key: &crx3::aws_lc::EcdsaSigner) -> Vec<u8> {
@@ -214,7 +267,19 @@ async fn upstream_service(
     upstream: Arc<Upstream>,
     request: http::Request<hyper::body::Incoming>,
 ) -> http::Response<Full<Bytes>> {
-    let path = request.uri().path().to_owned();
+    let mut path = request.uri().path().to_owned();
+
+    if path == "/widevine/update" {
+        let body = request.into_body().collect().await.unwrap().to_bytes();
+        let asked = v4::decode_request(&body, &Limits::default()).unwrap();
+        let client = &asked.client;
+        path = format!(
+            "/widevine/{}-{}",
+            client.os.as_deref().unwrap(),
+            client.arch.as_deref().unwrap()
+        );
+    }
+
     let body = upstream.files.lock().unwrap().get(&path).cloned();
     upstream.fetched.lock().unwrap().push(path);
 
@@ -316,6 +381,10 @@ async fn setup(
                     crx3::key_hash(ublock_key().public_key()),
                 )),
             ],
+            Arc::new(Widevine::new(
+                format!("{upstream_url}/widevine/update"),
+                format!("{upstream_url}/google/version"),
+            )),
         )
         .unwrap(),
     );
@@ -361,8 +430,18 @@ impl Setup {
             .unwrap_or_default();
         let body = format!(
             r#"{{"request":{{"protocol":"4.0","acceptformat":"crx3,download,puff","apps":[{{"appid":"{appid}","version":"{version}","updatecheck":{{}}{cached}}}]}}}}"#
-        )
-        .into_bytes();
+        );
+        self.post(body.into_bytes()).await
+    }
+
+    async fn check_widevine(&self, os: &str, arch: &str, version: &str, attrs: &str) -> Response {
+        let body = format!(
+            r#"{{"request":{{"protocol":"4.0","acceptformat":"crx3,download,puff","@os":"{os}","arch":"{arch}","apps":[{{"appid":"{WIDEVINE}","version":"{version}"{attrs},"updatecheck":{{}}}}]}}}}"#
+        );
+        self.post(body.into_bytes()).await
+    }
+
+    async fn post(&self, body: Vec<u8>) -> Response {
         let request = self.cup.prepare(&body).unwrap();
         let response = reqwest::Client::new()
             .post(format!("{}/?{}", self.url, request.query()))
@@ -821,4 +900,90 @@ async fn updates_one_google_component_while_the_other_fails() {
     assert_eq!(s.download(&updated).await, newer);
     let kept = s.check(&ssl, "1", None).await;
     assert_eq!(s.download(&kept).await, ssl_crx);
+}
+
+const CONSENT: &str = r#","_consent":"1""#;
+
+fn widevine_offer(response: &Response) -> (String, Vec<String>, Sha256, u64) {
+    let Outcome::Update {
+        nextversion,
+        pipelines,
+    } = outcome(response)
+    else {
+        panic!("no update: {response:?}");
+    };
+    assert_eq!(pipelines.len(), 1, "only google's full crx");
+    let (urls, sha256, size) = pipelines[0].full_crx().unwrap();
+    (nextversion.to_string(), urls.to_vec(), *sha256, size)
+}
+
+fn google_offer(version: &str, cdm: &Cdm) -> (String, Vec<String>, Sha256, u64) {
+    (version.into(), cdm.https.clone(), cdm.sha256, cdm.size)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn offers_googles_widevine_only_once_its_user_agreed() {
+    let data = tempfile::tempdir().unwrap();
+    let s = fresh(data.path()).await;
+    let mac = s.upstream.publish_widevine("mac", "arm64", "4.10.3112.0");
+    let win = s.upstream.publish_widevine("win", "x64", "4.10.3112.0");
+    s.components.refresh().await;
+
+    for platform in [
+        "mac-arm64",
+        "mac-x64",
+        "win-x64",
+        "win-arm64",
+        "linux-x64",
+        "linux-arm64",
+    ] {
+        assert!(
+            s.upstream.fetched(&format!("/widevine/{platform}")) > 0,
+            "{platform}"
+        );
+    }
+
+    for attrs in ["", r#","_consent":"0""#, r#","_consent":1"#] {
+        let refused = s.check_widevine("mac", "arm64", "0.0.0.0", attrs).await;
+        assert_eq!(
+            refused.apps[0].status,
+            AppStatus::UnknownApplication,
+            "{attrs}"
+        );
+    }
+
+    let offered = s.check_widevine("mac", "arm64", "0.0.0.0", CONSENT).await;
+    assert_eq!(widevine_offer(&offered), google_offer("4.10.3112.0", &mac));
+    let offered = s.check_widevine("win", "x64", "0.0.0.0", CONSENT).await;
+    assert_eq!(widevine_offer(&offered), google_offer("4.10.3112.0", &win));
+
+    let current = s
+        .check_widevine("mac", "arm64", "4.10.3112.0", CONSENT)
+        .await;
+    assert_eq!(outcome(&current), &Outcome::NoUpdate);
+    let unanswered = s.check_widevine("linux", "x64", "0.0.0.0", CONSENT).await;
+    assert_eq!(
+        outcome(&unanswered),
+        &Outcome::Error(UpdateCheckError::OsNotSupported)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_offering_widevine_where_google_stops_answering() {
+    let data = tempfile::tempdir().unwrap();
+    let s = fresh(data.path()).await;
+    s.upstream.publish_widevine("mac", "arm64", "4.10.3112.0");
+    let win = s.upstream.publish_widevine("win", "x64", "4.10.3112.0");
+    s.components.refresh().await;
+
+    let mac = s.upstream.publish_widevine("mac", "arm64", "4.10.3150.0");
+    s.upstream.withdraw_widevine("win", "x64");
+    s.components.refresh().await;
+
+    let updated = s
+        .check_widevine("mac", "arm64", "4.10.3112.0", CONSENT)
+        .await;
+    assert_eq!(widevine_offer(&updated), google_offer("4.10.3150.0", &mac));
+    let kept = s.check_widevine("win", "x64", "0.0.0.0", CONSENT).await;
+    assert_eq!(widevine_offer(&kept), google_offer("4.10.3112.0", &win));
 }

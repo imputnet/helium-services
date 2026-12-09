@@ -5,6 +5,7 @@ use crate::BoxError;
 use crate::builds::{BuildConfig, Builds, Shared};
 use crate::keys::Keys;
 use crate::provider::Provider;
+use crate::widevine::{self, Widevine};
 use bytes::Bytes;
 use http::StatusCode;
 use http_body_util::combinators::UnsyncBoxBody;
@@ -124,10 +125,15 @@ pub struct Components {
     files: ServeDir,
     builds: Arc<Builds>,
     providers: Vec<Arc<dyn Provider>>,
+    widevine: Arc<Widevine>,
 }
 
 impl Components {
-    pub fn new(config: Config, providers: Vec<Arc<dyn Provider>>) -> Result<Self, BoxError> {
+    pub fn new(
+        config: Config,
+        providers: Vec<Arc<dyn Provider>>,
+        widevine: Arc<Widevine>,
+    ) -> Result<Self, BoxError> {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .build()?;
@@ -142,7 +148,9 @@ impl Components {
             },
             keys.clone(),
         ));
-        let mut endpoint = Endpoint::builder().fallback(Shared(builds.clone()));
+        let mut endpoint = Endpoint::builder()
+            .source([widevine::appid()?], widevine::Answers(widevine.clone()))
+            .fallback(Shared(builds.clone()));
 
         if let Some(cup) = cup_server(&config.cup_keys)? {
             endpoint = endpoint.cup(cup);
@@ -155,7 +163,18 @@ impl Components {
             files,
             builds,
             providers,
+            widevine,
         })
+    }
+
+    async fn refresh_widevine(&self) -> bool {
+        match self.widevine.refresh(&self.http).await {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("widevine: {e}");
+                false
+            }
+        }
     }
 
     async fn refresh_one(&self, provider: &dyn Provider) -> bool {
@@ -175,6 +194,8 @@ impl Components {
         for provider in &self.providers {
             self.refresh_one(provider.as_ref()).await;
         }
+
+        self.refresh_widevine().await;
     }
 
     pub async fn start(self: &Arc<Self>) {
@@ -190,6 +211,16 @@ impl Components {
                 }
             });
         }
+
+        let mut fetched = self.refresh_widevine().await;
+        let this = self.clone();
+        tokio::spawn(async move {
+            loop {
+                let wait = if fetched { widevine::REFRESH } else { RETRY };
+                tokio::time::sleep(wait).await;
+                fetched = this.refresh_widevine().await;
+            }
+        });
     }
 
     pub async fn handle(&self, request: http::Request<Incoming>) -> http::Response<Body> {
