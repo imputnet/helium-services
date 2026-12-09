@@ -13,10 +13,10 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const UPDATE: &str = "https://update.googleapis.com/service/update2/json";
-const CHROMIUM_VERSION: &str =
+pub(crate) const UPDATE: &str = "https://update.googleapis.com/service/update2/json";
+pub(crate) const CHROMIUM_VERSION: &str =
     "https://raw.githubusercontent.com/imputnet/helium/main/chromium_version.txt";
-const MAX_RESPONSE: usize = 1 << 20;
+pub(crate) const MAX_RESPONSE: usize = 1 << 20;
 
 const COMPONENTS: [(&str, KeyHash); 3] = [
     (

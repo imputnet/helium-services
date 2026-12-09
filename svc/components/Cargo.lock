@@ -1019,9 +1019,9 @@ dependencies = [
 
 [[package]]
 name = "omaha-protocol"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35a24b6ecc37436354cd0846cedeed2f50fa8ba73bad8ad24899d0f3d0fe3638"
+checksum = "a0af73490ae7bc8ac448d1e7b748aed6f351cb4828b04e86e4435f8db5074aaf"
 dependencies = [
  "form_urlencoded",
  "quick-xml",
@@ -1031,9 +1031,9 @@ dependencies = [
 
 [[package]]
 name = "omaha-server"
-version = "0.1.7"
+version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3600d9e99b47b96a001b48b32e7dfda5050d3930505ee8d0849c325dab37aab1"
+checksum = "cc27e7a27cc85c26f8532270916a83e0a99e7b530ee8b5177c2ba35a10fced36"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",

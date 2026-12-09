@@ -6,6 +6,7 @@ use components::crlset::CrlSet;
 use components::google::Google;
 use components::keys::Keys;
 use components::ublock::UBlock;
+use components::widevine::Widevine;
 use components::{BoxError, Components, Config, Provider, component_key, serve};
 use std::net::SocketAddr;
 use std::process::ExitCode;
@@ -75,7 +76,11 @@ async fn run() -> Result<(), BoxError> {
     }
 
     let mut term = signal(SignalKind::terminate())?;
-    let components = Arc::new(Components::new(Config::from_env()?, providers)?);
+    let components = Arc::new(Components::new(
+        Config::from_env()?,
+        providers,
+        Arc::new(Widevine::default()),
+    )?);
     components.start().await;
     let listener = TcpListener::bind(&listen).await?;
     eprintln!("listening on {}", listener.local_addr()?);

@@ -8,6 +8,7 @@ pub mod keys;
 mod provider;
 mod server;
 pub mod ublock;
+pub mod widevine;
 
 pub use provider::{Provider, Spec, SpecFile};
 pub use server::{Body, Components, Config, component_key, serve};
