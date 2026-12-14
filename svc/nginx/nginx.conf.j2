@@ -63,6 +63,20 @@ http {
         }
     }
 
+    server {
+        listen [::]:80;
+        server_name heliumconnectivitycheck.com;
+
+        location = /connectivitycheck {
+            return 204;
+        }
+
+        location / {
+            default_type text/plain;
+            return 200 "This domain is used by Helium (https://helium.computer) to detect captive portals.\n";
+        }
+    }
+
     # HTTPS fallback
     server {
         listen [::]:443 ipv6only=off ssl default_server;
