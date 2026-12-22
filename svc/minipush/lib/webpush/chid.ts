@@ -76,14 +76,14 @@ const unwrapFromBytes = async (
 
     const chid = Uuid.fromBytes(chidBytes);
     const uaid = encodeBase64Url(uaidBytes);
-    let vapidKey;
+    let keyHash;
 
     if (version === 'v2') {
         if (keyBytes.byteLength === 0) {
             throw 'v2 format is missing vapid key';
         }
 
-        vapidKey = encodeBase64Url(keyBytes);
+        keyHash = encodeBase64Url(keyBytes);
     } else if (version === 'v1' && keyBytes.byteLength > 0) {
         throw 'v1 format has unexpected key';
     }
@@ -91,7 +91,7 @@ const unwrapFromBytes = async (
     return {
         uaid,
         chid,
-        vapidKey,
+        keyHash,
     };
 };
 

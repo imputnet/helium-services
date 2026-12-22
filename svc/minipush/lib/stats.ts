@@ -3,6 +3,7 @@ export const counters = {
     expiredMessages: 0,
     droppedMessages: 0,
     nackedMessages: 0,
+    unauthorizedMessages: 0,
 };
 
 const gauges = new Map<string, () => number>();
