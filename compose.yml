@@ -50,7 +50,7 @@ services:
       - PROXY_BASE_URL=${PROXY_BASE_URL}
 
   acme.sh:
-    image: "neilpang/acme.sh:3.1.7@sha256:28e41b1c19218550f516798877d701a2a9ca0903c67c2cd156df9a960da425b9"
+    image: "neilpang/acme.sh:3.1.8@sha256:7b891f6d5740b3bf3a428c23dc322bf66efd68d9691c5f9259c59b6e50fa1ec6"
     volumes:
       - acme.sh:/acme.sh
       - ./private/certs:/certs
