@@ -6,6 +6,7 @@ import * as UAID from './uaid.ts';
 import * as g_state from './state.ts';
 import type * as C from './client-schema.ts';
 import * as Channel from '../webpush/chid.ts';
+import * as Vapid from '../webpush/vapid.ts';
 
 type HandlerReturn = ServerMessage | null;
 type Handler<T extends C.ClientMessage> = (
@@ -48,6 +49,17 @@ const handleHello: Handler<C.ClientHello> = async (state, msg) => {
 const handleRegister: Handler<C.ClientRegister> = async (state, msg) => {
     if (!state.uaidInternal) {
         return null;
+    }
+
+    const isKeyAllowed = msg.key === undefined
+        ? !env.requireVapid
+        : Vapid.isValidKey(msg.key);
+    if (!isKeyAllowed) {
+        return {
+            messageType: 'register',
+            channelID: msg.channelID,
+            status: HTTPStatus.BAD_REQUEST,
+        };
     }
 
     if (!g_state.onChannelRegistered(state, msg.channelID)) {

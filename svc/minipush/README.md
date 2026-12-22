@@ -69,6 +69,7 @@ from the table below can be set in `.env`.
 | `MINIPUSH_MESH_SECRET`                | required with peers | authenticates members to each other                       |
 | `MINIPUSH_MESH_HOSTNAME`              | `127.0.0.1`         | mesh listener, also serves `/metrics`                     |
 | `MINIPUSH_MESH_PORT`                  | `10002`             | mesh listener                                             |
+| `MINIPUSH_REQUIRE_VAPID`              | `false`             | refuse subscriptions and pushes without a vapid key       |
 | `MINIPUSH_MAX_TTL_SECONDS`            | `30`                | upper bound for message ttls                              |
 | `MINIPUSH_MAX_QUEUED_PER_CHANNEL`     | `64`                | unacked messages per channel                              |
 | `MINIPUSH_MAX_MAILBOX_BYTES`          | `268435456`         | memory budget for stored messages, per member             |

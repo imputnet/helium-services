@@ -262,8 +262,8 @@ export class FakeUA {
         return res.uaid as string;
     }
 
-    async register(channelID = crypto.randomUUID()) {
-        this.send({ messageType: 'register', channelID });
+    async register(channelID = crypto.randomUUID(), key?: string) {
+        this.send({ messageType: 'register', channelID, key });
         const res = await this.next((m) =>
             m.messageType === 'register' && m.channelID === channelID
         );

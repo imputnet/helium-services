@@ -121,8 +121,6 @@ export const env = Object.freeze({
         600,
     ),
     trustProxy: getBoolean('MINIPUSH_TRUST_PROXY', false),
-
-    // TODO: this is not actually implemented.
     requireVapid: getBoolean('MINIPUSH_REQUIRE_VAPID', false),
 
     log: function () {

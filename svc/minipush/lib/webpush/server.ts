@@ -6,7 +6,9 @@ import type { StoredMessage } from '../home/mailbox.ts';
 import * as HTTP from '../util/http.ts';
 import * as MessageId from './message-id.ts';
 import * as Router from '../mesh/router.ts';
+import * as Vapid from './vapid.ts';
 import { RateLimiter } from '../util/ratelimit.ts';
+import { counters } from '../stats.ts';
 
 const channelLimiter = new RateLimiter(
     env.rateLimitPerChannel,
@@ -68,8 +70,16 @@ export const handleWebPushRequest = async (
         return new Response(null, { status: HTTP.status.BAD_REQUEST });
     }
 
-    const { uaid, chid } = unwrapped;
+    const { uaid, chid, keyHash } = unwrapped;
     assert(uaid && chid, 'could not unwrap uaid/chid');
+
+    if (keyHash || env.requireVapid) {
+        const authError = await Vapid.checkAuth(request.headers, keyHash);
+        if (authError) {
+            counters.unauthorizedMessages++;
+            return authError;
+        }
+    }
 
     if (!channelLimiter.take(`${uaid}:${chid}`)) {
         return new Response(null, {
@@ -113,7 +123,9 @@ export const handleWebPushRequest = async (
         const encryption_key = request.headers.get('encryption-key');
         if (encryption_key) headers.encryption_key = encryption_key;
 
-        const crypto_key = stripQuotes(request.headers.get('crypto-key'));
+        const crypto_key = Vapid.stripKey(
+            stripQuotes(request.headers.get('crypto-key')),
+        );
         if (crypto_key) headers.crypto_key = crypto_key;
     }
 
