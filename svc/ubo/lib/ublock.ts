@@ -123,13 +123,20 @@ const prepareFilterlist = async (path: string) => {
     const parentId = path.split('/')[0];
     const toAllowlist: Record<string, string[]> = {};
 
-    const addToAllowlist = (relativePath: string) => {
-        return (base: string) => {
+    const addToAllowlist = (absolutePath: string, relativePath: string) => {
+        const resolved = urls.flatMap((base) => {
             const url = new URL(relativePath, base);
             url.hash = '';
 
-            return url.toString();
-        };
+            return url.origin === new URL(base).origin ? [url.toString()] : [];
+        });
+
+        if (!resolved.length) {
+            console.warn('WARN: cross-origin path in ', path, relativePath);
+            return;
+        }
+
+        toAllowlist[absolutePath] ??= resolved;
     };
 
     const handleInclude = (line: string) => {
@@ -154,9 +161,7 @@ const prepareFilterlist = async (path: string) => {
             return;
         }
 
-        toAllowlist[absoluteIncludePath] ??= urls.map(
-            addToAllowlist(includePath),
-        );
+        addToAllowlist(absoluteIncludePath, includePath);
     };
 
     const handleDiff = (line: string) => {
@@ -173,9 +178,7 @@ const prepareFilterlist = async (path: string) => {
             return;
         }
 
-        toAllowlist[absoluteDiffPath] ??= urls.map(
-            addToAllowlist(diffPath),
-        );
+        addToAllowlist(absoluteDiffPath, diffPath);
     };
 
     for (const line of text.split('\n')) {
