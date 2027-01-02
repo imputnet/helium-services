@@ -26,9 +26,8 @@ Helium downloads for each platform, channel, and architecture.
 The main stack (nginx, extension-proxy, ubo, and !bangs) can be set up with
 [setup.sh](setup.sh) and the [example .env file](.env.example), which also
 issue a TLS certificate with acme.sh. To deploy it the same way we do, see the
-[Ansible playbooks](deploy), which also include our network setup (firewall
-and BGP), rolling updates, and the [preseed file](deploy/preseed.cfg) for our
-Debian VMs.
+[Ansible playbooks](deploy), which cover firewall setup and rolling
+updates, and the [preseed file](deploy/preseed.cfg) for our Debian VMs.
 
 Everything else runs on its own:
 - minidumpster has its own [compose.yml](svc/minidumpster/compose.yml) and

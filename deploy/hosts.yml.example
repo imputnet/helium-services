@@ -2,21 +2,9 @@ servers:
   hosts:
     example:
       ansible_host: 10.13.37.1
-      ## Do not configure or include bgp_host in your
-      ## config unless you know exactly why it's there.
-      #bgp_host:
-      ## The IP addresses of your server which it already
-      ## has assigned by the provider.
-      #  source_ip:
-      #    v4: "10.13.37.3"
-      #    v6: "2001:db8::"
-      #  peer:
-      #    asn: 64497
-      #    v4: "10.13.37.2"
-      #    v6: "2001:db8:1::"
-      ## Optional parameters:
-      #    multihop: 2
-      #    password: "demo"
+      # Override the default interface addresses for SSH if needed.
+      # ssh_ipv4: "192.0.2.1"
+      # ssh_ipv6: "2001:db8::1"
 
   vars:
     # The domain on which the services will be available.
@@ -25,16 +13,6 @@ servers:
     ##to push a certificate from a centralized path. Refer to
     ##services/02_tls.yml for more instructions.
     # multi_deployment: true
-    # Do not configure or include bgp in your hosts file
-    # unless you know exactly why it's there.
-    #bgp:
-    ## Your ASN goes here.
-    #  asn: 64496
-    ## The IP ranges you plan to announce.
-    #  cidr:
-    #    v4: "10.42.42.0/24"
-    #    v6: "2001:db8:2::/48"
-    ## The specific IPs from `cidr` you assign to your server.
-    #  ip:
-    #    v4: "10.42.42.1"
-    #    v6: "2001:db8:2::"
+    # Override the default interface addresses for HTTP and HTTPS.
+    # service_ipv4: "192.0.2.2"
+    # service_ipv6: "2001:db8::2"
