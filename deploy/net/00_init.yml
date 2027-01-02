@@ -37,9 +37,3 @@
       ansible.builtin.apt:
         name: iptables-persistent
         state: present
-
-    - name: Install bird3
-      when: bgp is defined
-      ansible.builtin.apt:
-        name: bird3
-        state: present

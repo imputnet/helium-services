@@ -3,12 +3,8 @@
   hosts: servers
   gather_facts: true
   vars:
-    has_v4: "{{ 'default_ipv4' in ansible_facts }}"
-    has_v6: "{{ 'default_ipv6' in ansible_facts }}"
-    default_ipv4: "{{ bgp_host.source_ip.v4 if bgp_host is defined else ansible_facts.default_ipv4.address if has_v4 else '' }}"
-    default_ipv6: "{{ bgp_host.source_ip.v6 if bgp_host is defined else ansible_facts.default_ipv6.address if has_v6 else '' }}"
-    public_ipv4: "{{ bgp.ip.v4 if bgp is defined else ansible_facts.default_ipv4.address if has_v4 else '' }}"
-    public_ipv6: "{{ bgp.ip.v6 if bgp is defined else ansible_facts.default_ipv6.address if has_v6 else '' }}"
+    default_ipv4: "{{ ansible_facts.default_ipv4.address | default('') }}"
+    default_ipv6: "{{ ansible_facts.default_ipv6.address | default('') }}"
 
   tasks:
     - name: Accept established connections
@@ -38,23 +34,23 @@
     - name: Accept SSH on original server IP
       block:
         - name: Allow SSH (v4)
-          when: has_v4
+          when: ssh_ipv4 | default(default_ipv4) | length > 0
           ansible.builtin.iptables:
             ip_version: ipv4
             chain: INPUT
             protocol: tcp
             match: tcp
-            destination: "{{ default_ipv4 }}"
+            destination: "{{ ssh_ipv4 | default(default_ipv4) }}"
             destination_port: 22
             jump: ACCEPT
         - name: Allow SSH (v6)
-          when: has_v6
+          when: ssh_ipv6 | default(default_ipv6) | length > 0
           ansible.builtin.iptables:
             ip_version: ipv6
             chain: INPUT
             protocol: tcp
             match: tcp
-            destination: "{{ default_ipv6 }}"
+            destination: "{{ ssh_ipv6 | default(default_ipv6) }}"
             destination_port: 22
             jump: ACCEPT
 
@@ -73,50 +69,27 @@
             protocol: ipv6-icmp
             jump: ACCEPT
 
-    - name: Allow SSH to our default IP
-      block:
-        - name: Allow SSH (v4)
-          when: has_v4
-          ansible.builtin.iptables:
-            ip_version: ipv4
-            chain: INPUT
-            protocol: tcp
-            match: tcp
-            destination: "{{ default_ipv4 }}"
-            destination_port: 22
-            jump: ACCEPT
-        - name: Allow SSH (v6)
-          when: has_v6
-          ansible.builtin.iptables:
-            ip_version: ipv6
-            chain: INPUT
-            protocol: tcp
-            match: tcp
-            destination: "{{ default_ipv6 }}"
-            destination_port: 22
-            jump: ACCEPT
-
     - name: Allow HTTP traffic to our public IP
       block:
         - name: Allow HTTP (v4)
-          when: has_v4
+          when: service_ipv4 | default(default_ipv4) | length > 0
           ansible.builtin.iptables:
             ip_version: ipv4
             chain: INPUT
             protocol: "{{ item[1] }}"
             match: "{{ item[1] }}"
-            destination: "{{ public_ipv4 }}"
+            destination: "{{ service_ipv4 | default(default_ipv4) }}"
             destination_port: "{{ item[0] }}"
             jump: ACCEPT
           loop: [[80, "tcp"], [443, "tcp"], [443, "udp"]]
         - name: Allow HTTP (v6)
-          when: has_v6
+          when: service_ipv6 | default(default_ipv6) | length > 0
           ansible.builtin.iptables:
             ip_version: ipv6
             chain: INPUT
             protocol: "{{ item[1] }}"
             match: "{{ item[1] }}"
-            destination: "{{ public_ipv6 }}"
+            destination: "{{ service_ipv6 | default(default_ipv6) }}"
             destination_port: "{{ item[0] }}"
             jump: ACCEPT
           loop: [[80, "tcp"], [443, "tcp"], [443, "udp"]]
