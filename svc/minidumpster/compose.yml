@@ -37,7 +37,7 @@ services:
             - symbolicator
 
     symbolicator:
-        image: ghcr.io/getsentry/symbolicator:26.11.0@sha256:ef1c1b6e2b72ebc425308aae1ac869f2f1c783e9a02aac0cdf19dd1c4937e820
+        image: ghcr.io/getsentry/symbolicator:26.12.2@sha256:d0082376b74eb32b26e7350d5da7e597b3b3de4b6f68797f2b80a89d0b7f60fe
         restart: unless-stopped
         read_only: true
         cap_drop: [ALL]
