@@ -1,0 +1,144 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+
+	# Keep request details out of error logs too.
+	log default {
+		exclude http.log
+	}
+
+	servers {
+		protocols h1 h2
+		strict_sni_host
+		timeouts {
+			idle 20s
+		}
+	}
+}
+
+# Don't pass client addresses on to the services we proxy.
+(private) {
+	header_up -X-Forwarded-*
+	header_up -Forwarded
+	header_up -X-Real-IP
+}
+
+:80 {
+	header -Server
+	handle /connectivitycheck {
+		respond 204
+	}
+	@portal host heliumconnectivitycheck.com
+	handle @portal {
+		respond "This domain is used by Helium (https://helium.computer) to detect captive portals.
+"
+	}
+	handle /.well-known/acme-challenge/* {
+		root * /var/tmp/acme.sh
+		file_server
+	}
+	handle {
+		redir https://{$SERVICES_HOSTNAME}{uri} 301
+	}
+}
+
+https://{$SERVICES_HOSTNAME} {
+	tls /certs/fullchain.pem /certs/private.key {
+		protocols tls1.3
+		curves x25519mlkem768 x25519 secp256r1
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=63072000"
+		Alt-Svc clear
+	}
+	request_body {
+		max_size 64KiB
+	}
+
+	handle / {
+		redir https://helium.computer 302
+	}
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+"
+	}
+	handle /connectivitycheck {
+		respond 204
+	}
+
+	handle /bangs.json {
+		header Cache-Control "public, max-age=86400, stale-if-error=604800"
+		header Access-Control-Allow-Origin *
+		root * /assets/bangs
+		file_server {
+			precompressed br gzip
+			etag_file_extensions .etag
+		}
+	}
+
+	@directory path /dict /ext /ubo /com/files
+	redir @directory {path}/ 301
+	handle /dict/* {
+		root * /assets
+		encode /dict/ zstd gzip
+		# Hiding sidecars on the download handler also disables negotiation.
+		@dictionary path *.bdic
+		file_server @dictionary {
+			precompressed br gzip
+			etag_file_extensions .etag
+		}
+		file_server browse {
+			hide *.br *.gz *.etag
+		}
+	}
+
+	handle_path /ext/* {
+		encode zstd gzip
+		reverse_proxy ext_proxy:8000 ext_proxy_backup:8000 {
+			import private
+			lb_policy first
+			fail_duration 10s
+			lb_retries 1
+		}
+	}
+
+	# Older browsers still download components through the services origin.
+	handle /com {
+		route {
+			rewrite * /
+			encode zstd gzip
+			replace {
+				match {
+					header Content-Type application/json*
+				}
+				https://components.helium.computer/files/ https://{$SERVICES_HOSTNAME}/com/files/
+			}
+			reverse_proxy https://components.helium.computer {
+				import private
+				header_up Accept-Encoding identity
+			}
+		}
+	}
+
+	handle /com/files/* {
+		uri strip_prefix /com
+		reverse_proxy https://components.helium.computer {
+			import private
+		}
+	}
+
+	handle_path /ubo/* {
+		@unsupported not method GET HEAD OPTIONS
+		respond @unsupported 405
+		reverse_proxy ubo_proxy:8000 {
+			import private
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

@@ -1,5 +1,5 @@
 #!/bin/sh
-set -xae
+set -ae
 . ./.env
 set +a
 
@@ -8,18 +8,12 @@ docker compose build \
 
 alias acme="docker compose exec acme.sh"
 
-# making a snakeoil cert first so that nginx can start up
-acme openssl genrsa -out /certs/private.key 2048
-
-acme \
-    openssl req -new -key /certs/private.key -out /tmp/cert.csr \
-    -subj "/C=AU/ST=Some-State/L=/O=Internet Widgits Pty Ltd/OU=/CN=$SERVICES_HOSTNAME"
-
-acme \
-    openssl x509 -req -days 7 \
-      -in /tmp/cert.csr \
-      -signkey /certs/private.key \
-      -out /certs/fullchain.pem
+# Caddy needs a certificate before it can serve the first HTTP challenge.
+if [ ! -s private/certs/fullchain.pem ] && [ ! -s private/certs/private.key ]; then
+    acme openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
+        -subj "/CN=$SERVICES_HOSTNAME" -addext "subjectAltName=DNS:$SERVICES_HOSTNAME" \
+        -keyout /certs/private.key -out /certs/fullchain.pem
+fi
 
 acme --set-default-ca --server letsencrypt
 acme --register-account -m "$SSL_CERT_EMAIL"

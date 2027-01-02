@@ -6,7 +6,7 @@ This repo includes exactly what we use and host, down to Ansible playbooks.
 All services are self-hostable.
 
 ## Services
-- [nginx](svc/nginx) is a reverse proxy for all other services, and also serves
+- [caddy](svc/caddy) is a reverse proxy for all other services, and also serves
 spellcheck dictionaries.
 - [extension-proxy](svc/extension-proxy) proxies extension downloads from the
 Chrome Web Store.
@@ -23,7 +23,7 @@ from GitHub releases.
 Helium downloads for each platform, channel, and architecture.
 
 ## Self-hosting
-The main stack (nginx, extension-proxy, ubo, and !bangs) can be set up with
+The main stack (caddy, extension-proxy, ubo, and !bangs) can be set up with
 [setup.sh](setup.sh) and the [example .env file](.env.example), which also
 issue a TLS certificate with acme.sh. To deploy it the same way we do, see the
 [Ansible playbooks](deploy), which cover firewall setup and rolling

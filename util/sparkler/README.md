@@ -43,4 +43,4 @@ Our mirror at [updates.helium.computer] is behind CloudFlare, and therefore requ
 subject to the [CloudFlare privacy policy](https://www.cloudflare.com/privacypolicy/).
 
 We do not directly log, or store any requests, and most requests to this service are typically
-proxied through a helium-services [nginx instance](../../svc/nginx).
+proxied through a helium-services [caddy instance](../../svc/caddy).
