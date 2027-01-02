@@ -5,23 +5,24 @@ TMPFILE_PATH="/dev/shm/bangs/temp.txt"
 OUTFILE_PATH="/dev/shm/bangs/bangs.json"
 
 mkdir -p "$(dirname "$OUTFILE_PATH")"
-[ -f "$OUTFILE_PATH" ] || touch "$OUTFILE_PATH";
-
 while :; do
-    curl --fail -m 5 \
-         -o "$TMPFILE_PATH" \
-         -z "$OUTFILE_PATH" \
-         "$BANG_SOURCE" || {
-            sleep 3600; continue
-         }
+    set --
+    if [ -s "$OUTFILE_PATH" ]; then
+        set -- -z "$OUTFILE_PATH"
+    fi
 
-    cmp --silent "$TMPFILE_PATH" "$OUTFILE_PATH" && {
-        sleep 3600; continue
-    }
+    rm -f "$TMPFILE_PATH" "$TMPFILE_PATH.gz"
+    if curl --fail -m 5 "$@" -o "$TMPFILE_PATH" "$BANG_SOURCE" \
+        && [ -s "$TMPFILE_PATH" ] \
+        && ! cmp -s "$TMPFILE_PATH" "$OUTFILE_PATH"; then
+        gzip -9c "$TMPFILE_PATH" > "$TMPFILE_PATH.gz" \
+        && mv "$TMPFILE_PATH" "$OUTFILE_PATH" \
+        && mv "$TMPFILE_PATH.gz" "$OUTFILE_PATH.gz"
+    fi
 
-    gzip -k9 "$TMPFILE_PATH" \
-    && mv "$TMPFILE_PATH" "$OUTFILE_PATH" \
-    && mv "$TMPFILE_PATH.gz" "$OUTFILE_PATH.gz"
-
-    sleep 3600
+    if [ -s "$OUTFILE_PATH" ]; then
+        sleep 3600
+    else
+        sleep 10
+    fi
 done

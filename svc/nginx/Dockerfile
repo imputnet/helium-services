@@ -5,7 +5,7 @@ RUN apk add --no-cache inotify-tools curl
 COPY nginx.conf.j2 *.sh /
 
 HEALTHCHECK CMD \
-    curl -f \
+    test -s /dev/shm/bangs/bangs.json && curl -f \
     --resolve "${SERVICES_HOSTNAME}:443:127.0.0.1" \
     -o /dev/null \
     "https://${SERVICES_HOSTNAME}/bangs.json"
