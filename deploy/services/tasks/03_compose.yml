@@ -16,6 +16,7 @@
   community.docker.docker_compose_v2:
     project_src: /opt/services
     build: always
+    recreate: always
     state: present
     wait: true
 
