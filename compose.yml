@@ -7,12 +7,11 @@ services:
       - SERVICES_HOSTNAME=${SERVICES_HOSTNAME}
     volumes:
       - assets:/assets:ro
-      - ./private/acme-tmp:/var/tmp/acme.sh:ro
+      - caddy_data:/data
       - ./private/certs:/certs:ro
     tmpfs:
       - /tmp
       - /config
-      - /data
     ports:
       - 80:80/tcp
       - 443:443/tcp
@@ -63,20 +62,9 @@ services:
       - HMAC_SECRET=${HMAC_SECRET}
       - PROXY_BASE_URL=${PROXY_BASE_URL}
 
-  acme.sh:
-    image: "neilpang/acme.sh:3.1.8@sha256:dfe04d8b59da9d3cfaaf3fc9339ad06492a6c85fc4cce0c0ba94ed9966a9f22f"
-    volumes:
-      - acme.sh:/acme.sh
-      - ./private/certs:/certs
-      - ./private/acme-tmp:/webroot
-    command: daemon
-    stdin_open: true
-    tty: true
-    restart: unless-stopped
-
 volumes:
   assets: {}
-  acme.sh: {}
+  caddy_data: {}
 
 # Helium services are designed to run on a full-stack network.
 # If you need to disable this, make a compose.override.yml file.
