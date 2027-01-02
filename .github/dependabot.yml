@@ -1,6 +1,8 @@
 version: 2
 updates:
   - package-ecosystem: docker
+    commit-message:
+      prefix: Dockerfile
     directories: ["/svc/*", "/util/*"]
     schedule:
       interval: weekly
@@ -8,10 +10,14 @@ updates:
       docker:
         patterns: ["*"]
   - package-ecosystem: docker-compose
+    commit-message:
+      prefix: compose
     directories: ["/", "/svc/*"]
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
+    commit-message:
+      prefix: ci
     directory: /
     schedule:
       interval: weekly
