@@ -5,12 +5,14 @@
 # acme.sh --install-cert \
 #         --fullchain-file ~/helium-services/deploy/private/certs/fullchain.pem \
 #         --key-file ~/helium-services/deploy/private/certs/private.key \
-#         -d <your_fqdn>
+#         -d <your_fqdn> \
 #         --reloadcmd "bash -c 'cd ~/helium-services/deploy && ansible-playbook services/02_tls.yml'"
 #
 - name: Push SSL certificates - multi-deployment only
   hosts: servers
   gather_facts: false
+  strategy: linear
+  serial: 1
 
   tasks:
     - ansible.builtin.include_tasks: ./tasks/02_tls.yml

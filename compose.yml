@@ -1,17 +1,17 @@
 services:
-  nginx:
+  caddy:
     init: true
     read_only: true
-    build: ./svc/nginx
+    build: ./svc/caddy
     environment:
       - SERVICES_HOSTNAME=${SERVICES_HOSTNAME}
     volumes:
-      - ./private/acme-tmp:/var/tmp/acme.sh:ro
+      - assets:/assets:ro
+      - caddy_data:/data
       - ./private/certs:/certs:ro
-      - type: tmpfs
-        target: /tmp
-        tmpfs: { size: 5.12e+8 }
-    shm_size: 512mb
+    tmpfs:
+      - /tmp
+      - /config
     ports:
       - 80:80/tcp
       - 443:443/tcp
@@ -19,6 +19,19 @@ services:
       nofile:
         soft: 65536
         hard: 65536
+    restart: unless-stopped
+
+  assets:
+    init: true
+    build: ./svc/assets
+    read_only: true
+    volumes:
+      - assets:/assets
+      - ./svc/bangs:/seed:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -s bangs/bangs.json && test -d dict"]
+      start_period: 5m
+      start_interval: 5s
     restart: unless-stopped
 
   ubo_proxy:
@@ -49,19 +62,9 @@ services:
       - HMAC_SECRET=${HMAC_SECRET}
       - PROXY_BASE_URL=${PROXY_BASE_URL}
 
-  acme.sh:
-    image: "neilpang/acme.sh:3.1.8@sha256:dfe04d8b59da9d3cfaaf3fc9339ad06492a6c85fc4cce0c0ba94ed9966a9f22f"
-    volumes:
-      - acme.sh:/acme.sh
-      - ./private/certs:/certs
-      - ./private/acme-tmp:/webroot
-    command: daemon
-    stdin_open: true
-    tty: true
-    restart: unless-stopped
-
 volumes:
-  acme.sh: {}
+  assets: {}
+  caddy_data: {}
 
 # Helium services are designed to run on a full-stack network.
 # If you need to disable this, make a compose.override.yml file.

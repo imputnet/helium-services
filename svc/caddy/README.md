@@ -1,10 +1,10 @@
-# nginx
+# caddy
 serves as a reverse proxy for all the [other services](../)
 
 ### url
 https://services.helium.imput.net/*
 
-specific services that fall directly under nginx:
+specific services that fall directly under caddy:
 - https://services.helium.imput.net/dict/
 - http://heliumconnectivitycheck.com/connectivitycheck
 

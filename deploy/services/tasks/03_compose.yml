@@ -17,6 +17,7 @@
     project_src: /opt/services
     build: always
     recreate: always
+    remove_orphans: true
     state: present
     wait: true
 

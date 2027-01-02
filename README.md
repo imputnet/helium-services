@@ -6,7 +6,7 @@ This repo includes exactly what we use and host, down to Ansible playbooks.
 All services are self-hostable.
 
 ## Services
-- [nginx](svc/nginx) is a reverse proxy for all other services, and also serves
+- [caddy](svc/caddy) is a reverse proxy for all other services, and also serves
 spellcheck dictionaries.
 - [extension-proxy](svc/extension-proxy) proxies extension downloads from the
 Chrome Web Store.
@@ -23,11 +23,16 @@ from GitHub releases.
 Helium downloads for each platform, channel, and architecture.
 
 ## Self-hosting
-The main stack (nginx, extension-proxy, ubo, and !bangs) can be set up with
-[setup.sh](setup.sh) and the [example .env file](.env.example), which also
-issue a TLS certificate with acme.sh. To deploy it the same way we do, see the
-[Ansible playbooks](deploy), which cover firewall setup and rolling
-updates, and the [preseed file](deploy/preseed.cfg) for our Debian VMs.
+Copy [`.env.example`](.env.example) to `.env`, fill it out and run
+[`./setup.sh`](setup.sh). Caddy manages HTTPS automatically.
+To manage certificates yourself, supply `private/certs/fullchain.pem`
+and `private/certs/private.key` before starting the stack.
+
+Upgrading from nginx? If acme.sh managed your certificates, move
+`private/certs` aside first so Caddy can issue and renew its own.
+Run `./setup.sh` to remove the old containers and free ports 80 and 443.
+
+See [deploy](deploy) for the Ansible playbooks and Debian preseed file.
 
 Everything else runs on its own:
 - minidumpster has its own [compose.yml](svc/minidumpster/compose.yml) and

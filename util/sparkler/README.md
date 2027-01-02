@@ -42,5 +42,4 @@ The script does not handle any requests, and therefore it cannot collect any per
 Our mirror at [updates.helium.computer] is behind CloudFlare, and therefore requests to it are
 subject to the [CloudFlare privacy policy](https://www.cloudflare.com/privacypolicy/).
 
-We do not directly log, or store any requests, and most requests to this service are typically
-proxied through a helium-services [nginx instance](../../svc/nginx).
+We do not directly log or store requests to this service.
